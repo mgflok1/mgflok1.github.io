@@ -42,7 +42,7 @@ function buildDeepLink(subscription) {
 
 async function subscribeAndLink() {
   if (!VAPID_PUBLIC_KEY || VAPID_PUBLIC_KEY.includes("PASTE_YOUR")) {
-    setStatus("Ошибка: отсутстует VAPID_PUBLIC_KEY в app.js", "err");
+    setStatus("Ошибка: отсутствует VAPID_PUBLIC_KEY в app.js", "err");
     return;
   }
 
@@ -63,16 +63,27 @@ async function subscribeAndLink() {
     }
 
     setStatus("Регистрируем сервис уведомлений…");
-    await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    const reg = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
+    try {
+      await reg.update();
+    } catch (_) {
+    }
     const registration = await navigator.serviceWorker.ready;
 
-    let subscription = await registration.pushManager.getSubscription();
-    if (!subscription) {
-      subscription = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-      });
+    const existing = await registration.pushManager.getSubscription();
+    if (existing) {
+      setStatus("Обновляем подписку…");
+      try {
+        await existing.unsubscribe();
+      } catch (unsubErr) {
+        console.warn("Не удалось отписать старую подписку:", unsubErr);
+      }
     }
+
+    const subscription = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+    });
 
     const deepLink = buildDeepLink(subscription);
     openAppBtn.href = deepLink;
